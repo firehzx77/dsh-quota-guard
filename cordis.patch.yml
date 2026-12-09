@@ -1,0 +1,9 @@
+# dsh-quota-guard bundle patch
+# Set workspace to the absolute path of the DSH workspace that holds
+# state/quota.json and scripts/quota-check.ps1.
+- insert:
+    - id: quota-guard
+      name: 'dsh-quota-guard'
+      config:
+        workspace: 'C:/path/to/your/workspace'
+        threshold: 15

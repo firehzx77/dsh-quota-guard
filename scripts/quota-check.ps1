@@ -11,29 +11,29 @@ $agyRaw = & agy usage 2>&1
 foreach ($line in $agyRaw) {
     $parts = $line -split ([char]9)
     if ($parts.Count -ge 4 -and $parts[2] -match '(\d+)%') {
-        $rows += [pscustomobject]@{ engine='agy'; group=$parts[0].Trim(); window=$parts[1].Trim(); remaining=[int]$Matches[1]; resetAt=$parts[3].Trim(); status='ok' }
+        $rows += [pscustomobject]@{ engine='agy'; group=$parts[0].Trim(); window=$parts[1].Trim(); remaining=[int]$Matches[1]; resetAt=$parts[3].Trim(); status='ok'; note='' }
     }
 }
-if (-not ($rows | Where-Object engine -eq 'agy')) { $rows += [pscustomobject]@{ engine='agy'; group='-'; window='-'; remaining=$null; resetAt=''; status='unknown' } }
+if (-not ($rows | Where-Object engine -eq 'agy')) { $rows += [pscustomobject]@{ engine='agy'; group='-'; window='-'; remaining=$null; resetAt=''; status='unknown'; note='无 agy CLI 或未登录' } }
 
 # --- grok ---
 $grokRaw = & grok usage 2>&1
 $grokStatus = if ($grokRaw -match 'can.t show|inside grok') { 'interactive-only' } elseif ($grokRaw -match 'Error') { 'error' } else { 'ok' }
-$rows += [pscustomobject]@{ engine='grok'; group='plan'; window='usage'; remaining=$null; resetAt=''; status=$grokStatus }
+$rows += [pscustomobject]@{ engine='grok'; group='plan'; window='usage'; remaining=$null; resetAt=''; status=$grokStatus; note=$(if ($grokStatus -eq 'interactive-only') { '需在 grok 交互界面输入 /usage' } else { '' }) }
 
 # --- cursor ---
 $cursorLogs = Get-ChildItem (Join-Path $root 'runs') -Recurse -Filter *.log -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 12
 $cursorHit = $cursorLogs | Select-String -Pattern 'not included in your weekly usage|quota exceeded' -List | Select-Object -First 1
-$cursorStatus = if ($cursorHit) { 'quota-dead' } else { 'ok' }
-$rows += [pscustomobject]@{ engine='cursor'; group='kimi-k3'; window='weekly'; remaining=$null; resetAt=''; status=$cursorStatus }
+$cursorStatus = if ($cursorHit) { 'model-excluded' } else { 'unknown' }
+$rows += [pscustomobject]@{ engine='cursor'; group='kimi-k3'; window='weekly'; remaining=$null; resetAt=''; status=$cursorStatus; note='Kimi K3 不含在周额度；Composer 2.5 可用' }
 
 # --- codex ---
 $codexAuth = Test-Path (Join-Path $env:USERPROFILE '.codex\auth.json')
 $codexStatus = if ($codexAuth) { 'logged-in' } else { 'no-auth' }
-$rows += [pscustomobject]@{ engine='codex'; group='chatgpt'; window='auth'; remaining=$null; resetAt=''; status=$codexStatus }
+$rows += [pscustomobject]@{ engine='codex'; group='chatgpt'; window='auth'; remaining=$null; resetAt=''; status=$codexStatus; note='CLI 无 usage 接口，仅确认登录' }
 
 # --- dsh ---
-$rows += [pscustomobject]@{ engine='dsh'; group='deepseek'; window='session'; remaining=$null; resetAt=''; status='ok' }
+$rows += [pscustomobject]@{ engine='dsh'; group='deepseek'; window='session'; remaining=$null; resetAt=''; status='ok'; note='本地会话，无外部额度' }
 
 $payload = [pscustomobject]@{ checkedAt=(Get-Date).ToString('o'); rows=$rows }
 $out = Join-Path $root 'state\quota.json'
